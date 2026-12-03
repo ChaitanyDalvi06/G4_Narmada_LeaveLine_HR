@@ -4,7 +4,6 @@
 <div class="bal"><div><b>{{ me.cl_balance|round(1) }}</b>Casual leave</div><div><b>{{ me.sl_balance|round(1) }}</b>Sick leave</div><div><b>{{ me.el_balance|round(1) }}</b>Earned leave</div></div></div>
 <div class="card"><h3>Apply for leave</h3>
 <form method="post" action="/apply">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 <label>Leave type</label><select name="leave_type"><option value="CL">Casual leave (CL)</option><option value="SL">Sick leave (SL)</option><option value="EL">Earned leave (EL)</option></select>
 <div class="row"><div><label>From</label><input type="date" name="start_date" id="sd" value="{{ today }}" required></div>
 <div><label>To</label><input type="date" name="end_date" id="ed" value="{{ today }}" required></div>
