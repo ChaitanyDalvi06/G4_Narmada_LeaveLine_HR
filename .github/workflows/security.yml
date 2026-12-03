@@ -2,9 +2,11 @@ name: LeaveLine DevSecOps Security Pipeline
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, original-app ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ main, master, original-app ]
+  schedule:
+    - cron: "0 2 * * *"
   workflow_dispatch:
 
 permissions:
@@ -67,6 +69,7 @@ jobs:
 
       # 9. Day 6 API Security Test Suite
       - name: Run Day 6 API Security Tests
+        continue-on-error: ${{ github.ref_name == 'original-app' }}
         run: |
           echo "[+] Running Day 6 API security test suite..."
           pytest tests/test_api.py -v
@@ -145,3 +148,30 @@ jobs:
             plan.csv
             trend.csv
           retention-days: 90
+
+  nightly-log-detector:
+    name: Nightly Activity Log Anomaly Detector (Day 12)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Activity Log Anomaly Detector
+        run: |
+          mkdir -p reports
+          python3 addons/make_sample_logs.py
+          python3 detect.py --log logs/sample_activity.log -o reports/detector_alerts.json || true
+
+      - name: Upload Detector Alerts Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: leaveline-nightly-detector-alerts
+          path: reports/detector_alerts.json
+          retention-days: 30

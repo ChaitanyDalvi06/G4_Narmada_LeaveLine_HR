@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block body %}
+<div class="card" style="max-width:420px;margin:40px auto">
+<h2>Step-Up Verification Required</h2>
+<p class="muted">Zero Trust Policy: Your last password check was over 5 minutes ago. Please confirm your password to access sensitive HR salary &amp; PAN records.</p>
+{% if error %}<p class="err" style="background:#fde8e8;padding:8px 12px;border-radius:4px;">{{ error }}</p>{% endif %}
+<form method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label>Account</label><input value="{{ user.username }} ({{ user.role }})" disabled>
+<label>Current Password</label><input name="password" type="password" required autocomplete="current-password" autofocus>
+<button style="width:100%;margin-top:8px;">Verify &amp; Continue</button>
+</form>
+<p class="muted" style="margin-top:14px;"><a href="/employee">Return to My Leave</a></p>
+</div>{% endblock %}

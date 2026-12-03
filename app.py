@@ -404,6 +404,34 @@ def login_required(role=None):
     return wrap
 
 
+def fresh_login(max_age=300):
+    """
+    Zero Trust Step-Up Authentication Guard (NIST SP 800-63B §7.2 / SP 800-207 Tenets 3, 4, 6).
+    Requires a fresh password verification within `max_age` seconds (default 5 min)
+    before granting access to sensitive HR salary/PAN or admin routes.
+    """
+    def wrap(fn):
+        def inner(*args, **kwargs):
+            user = current_user()
+            if not user:
+                return redirect(url_for("login"))
+            last_auth = session.get("auth_time", 0)
+            age = time.time() - last_auth
+            if age > max_age:
+                logger.warning(
+                    "STEP_UP_REQUIRED: user='%s' auth_age=%.0fs (>%ds) accessing '%s' from IP='%s'",
+                    user["username"], age, max_age, request.path, request.remote_addr
+                )
+                if request.path.startswith("/api/"):
+                    return jsonify({"ok": False, "error": "Step-up re-authentication required"}), 403
+                session["next"] = request.path if request.method == "GET" else url_for("hr_home")
+                return redirect(url_for("reauth"))
+            return fn(*args, **kwargs)
+        inner.__name__ = fn.__name__
+        return inner
+    return wrap
+
+
 # ---------------------------------------------------------------- authentication routes
 @app.route("/")
 def index():
@@ -475,7 +503,9 @@ def login():
         session.clear()
         session["csrf_token"] = secrets.token_hex(32)
         session["user_id"] = user["id"]
-        session["last_active"] = time.time()
+        now = time.time()
+        session["last_active"] = now
+        session["auth_time"] = now
         logger.info("LOGIN_SUCCESS: User '%s' (role: %s) signed in from IP='%s'", username, user["role"], request.remote_addr)
         return redirect(url_for("index"))
 
@@ -514,7 +544,9 @@ def mfa_setup():
             session.clear()
             session["csrf_token"] = secrets.token_hex(32)
             session["user_id"] = user_id
-            session["last_active"] = time.time()
+            now = time.time()
+            session["last_active"] = now
+            session["auth_time"] = now
             logger.info("MFA_ENROLLED: User '%s' successfully configured TOTP MFA from IP='%s'", user["username"], request.remote_addr)
             return redirect(url_for("index"))
         else:
@@ -551,7 +583,9 @@ def mfa_verify():
                 session.clear()
                 session["csrf_token"] = secrets.token_hex(32)
                 session["user_id"] = user["id"]
-                session["last_active"] = time.time()
+                now = time.time()
+                session["last_active"] = now
+                session["auth_time"] = now
                 logger.info("MFA_SUCCESS: User '%s' successfully authenticated with TOTP from IP='%s'", user["username"], request.remote_addr)
                 return redirect(url_for("index"))
             else:
@@ -559,6 +593,34 @@ def mfa_verify():
                 error = "Invalid authentication code. Please check your authenticator app and try again."
 
     return render_template("mfa_verify.html", error=error)
+
+
+@app.route("/reauth", methods=["GET", "POST"])
+@login_required()
+def reauth():
+    """Zero Trust Step-Up Re-Authentication endpoint (NIST SP 800-63B §7.2)."""
+    user = current_user()
+    error = None
+    if request.method == "POST":
+        password = request.form.get("password", "")
+        db_user = get_db().execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+        if db_user:
+            valid, needs_migration = verify_password(db_user["password"], password)
+            if valid:
+                if needs_migration:
+                    new_hash = hash_password_scrypt(password)
+                    get_db().execute("UPDATE users SET password = ? WHERE id = ?", (new_hash, user["id"]))
+                    get_db().commit()
+                session["auth_time"] = time.time()
+                next_url = session.pop("next", "/hr")
+                if not isinstance(next_url, str) or not next_url.startswith("/") or next_url.startswith("//"):
+                    next_url = "/hr"
+                logger.info("STEP_UP_SUCCESS: user='%s' re-authenticated for '%s' from IP='%s'", user["username"], next_url, request.remote_addr)
+                return redirect(next_url)
+        logger.warning("STEP_UP_FAILED: user='%s' failed step-up password verification from IP='%s'", user["username"], request.remote_addr)
+        error = "Invalid password. Step-up verification failed."
+        return render_template("reauth.html", user=user, error=error), 401
+    return render_template("reauth.html", user=user, error=error)
 
 
 @app.route("/logout")
@@ -756,6 +818,7 @@ def decide_leave():
 
 @app.route("/hr")
 @login_required("hr")
+@fresh_login(300)
 def hr_home():
     db = get_db()
     emps = db.execute("SELECT u.*, m.full_name AS manager FROM users u LEFT JOIN users m ON m.id=u.manager_id "
@@ -768,6 +831,7 @@ def hr_home():
 
 @app.route("/hr/add_employee", methods=["POST"])
 @login_required("hr")
+@fresh_login(300)
 def add_employee():
     f = request.form
     password = f.get("password", "")
@@ -834,7 +898,9 @@ def api_login():
 
     session.clear()
     session["user_id"] = user["id"]
-    session["last_active"] = time.time()
+    now = time.time()
+    session["last_active"] = now
+    session["auth_time"] = now
     return jsonify({"ok": True, "user_id": user["id"], "role": user["role"]})
 
 
@@ -925,6 +991,9 @@ def handle_server_error(e):
     # Never leak stack trace or internal database errors to client (F-10)
     return render_template("error.html", msg="An internal server error occurred. Please contact the administrator."), 500
 
+
+from addons import init_addons
+init_addons(app, DB_PATH)
 
 # ---------------------------------------------------------------- entrypoint (F-10)
 if __name__ == "__main__":

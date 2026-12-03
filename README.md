@@ -109,3 +109,19 @@ There is no self sign-up: HR creates new accounts.
 | **V14** | **Configuration & Hardening** | **Compliant** | Debug mode disabled. `SESSION_COOKIE_HTTPONLY=True`, `SESSION_COOKIE_SAMESITE="Lax"`. HTTP security headers applied: `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`. Payload capped at 1MB (`MAX_CONTENT_LENGTH`). |
 | **V16** | **Access Control** | **Compliant** | Authoritative user roles loaded directly from SQLite on every request (never trusted from cookies). IDOR defenses on profiles and team-scope validation on leave approvals. |
 
+---
+
+### Zero Trust Maturity Scorecard (CISA ZTMM v2.0)
+
+| Pillar / Capability | Stage | Evidence | Next Step |
+|---|---|---|---|
+| **Identity** | **Advanced** | `scrypt` hashing, 5-attempt lockout, TOTP MFA + anti-replay, `@fresh_login(300)` step-up re-auth on `/hr` and `/hr/add_employee` | Phishing-resistant WebAuthn/FIDO2 passkeys |
+| **Devices** *(Design)* | **Traditional** | No device posture or browser fingerprint checks | Session binding (`User-Agent` hash) & MDM posture checks |
+| **Networks** *(Design)* | **Traditional** | Local `http://127.0.0.1:5050` development server | Reverse proxy TLS 1.3 + HSTS, micro-segmented DB tier over mTLS |
+| **Applications & Workloads** | **Advanced** | Per-request DB role lookup, IDOR/team-scope checks, CSRF/CSP, AI guardrails, CI/CD gates | Centralize route checks into one `can_access()` policy engine |
+| **Data** | **Initial** | Sensitive fields stripped in API, role-scoped AI queries, parameterized SQL | Encrypt `pan`, `monthly_salary`, and `totp_secret` at rest |
+| **Visibility & Analytics** | **Initial** | Structured security logs, `logs/activity.log`, Day 12 anomaly detector (`detect.py`) | Feed `detect.py` alerts into live account/IP blocking |
+| **Automation & Orchestration** | **Advanced** | Pre-commit hook (`gitleaks` + `bandit`), GitHub Actions `--fail-on P1` gate, nightly log detector | Automated incident-response webhooks |
+| **Governance** | **Initial** | Documented RBAC, ASVS 5.0 checklist, SAST triage table, NIST SP 800-207 tenet map | Quarterly access reviews & key rotation SOP |
+
+
