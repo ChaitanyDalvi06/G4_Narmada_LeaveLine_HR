@@ -1,0 +1,43 @@
+{
+  "log_file": "logs/sample_activity.log",
+  "events_scanned": 771,
+  "alerts_count": 4,
+  "alerts": [
+    {
+      "rule": "RULE-1: Brute Force (Single Account)",
+      "severity": "HIGH",
+      "ts": "2026-11-07T21:14:16",
+      "actor": "185.220.101.47",
+      "target": "username=hr.meera",
+      "count": 5,
+      "detail": "5 failed logins for 'hr.meera' within 5m from 185.220.101.47"
+    },
+    {
+      "rule": "RULE-2: Credential Stuffing (One IP, Many Users)",
+      "severity": "HIGH",
+      "ts": "2026-11-10T02:03:24",
+      "actor": "103.152.79.12",
+      "target": "5 distinct usernames",
+      "count": 5,
+      "detail": "IP 103.152.79.12 failed login across 5 distinct usernames (5 attempts) within 5m"
+    },
+    {
+      "rule": "RULE-3: Off-Hours Login from Unfamiliar IP",
+      "severity": "MEDIUM",
+      "ts": "2026-11-12T03:12:00",
+      "actor": "196.51.17.83",
+      "target": "username=farah",
+      "count": 1,
+      "detail": "Successful login for 'farah' at 03:12:00 from never-seen IP 196.51.17.83"
+    },
+    {
+      "rule": "RULE-4: API Record Scraping / Enumeration",
+      "severity": "HIGH",
+      "ts": "2026-11-14T16:40:06",
+      "actor": "user_id=6 (49.36.132.201)",
+      "target": "/api/v1/employees/*",
+      "count": 8,
+      "detail": "user_id=6 (49.36.132.201) queried 8 distinct IDs under /api/v1/employees/ within 5m (1 returned 404)"
+    }
+  ]
+}
