@@ -149,6 +149,25 @@ jobs:
             trend.csv
           retention-days: 90
 
+      # 17. Notify Slack on Pipeline Failure
+      - name: Notify Slack on Pipeline Failure
+        if: failure()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then
+            echo "[!] SLACK_WEBHOOK_URL secret is not set. Skipping Slack notification."
+            exit 0
+          fi
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          PAYLOAD=$(cat <<EOF
+          {
+            "text": ":rotating_light: *LeaveLine Security Pipeline FAILED* on branch \`${{ github.ref_name }}\`\n• *Repo:* ${{ github.repository }}\n• *Commit:* \`${{ github.sha }}\`\n• *Triggered by:* ${{ github.actor }}\n• *Logs:* ${RUN_URL}"
+          }
+          EOF
+          )
+          curl -sS -X POST -H 'Content-type: application/json' --data "$PAYLOAD" "$SLACK_WEBHOOK_URL"
+
   nightly-log-detector:
     name: Nightly Activity Log Anomaly Detector (Day 12)
     runs-on: ubuntu-latest
